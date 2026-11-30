@@ -9,7 +9,7 @@ import sys, glob, duckdb, pandas as pd
 sys.path.insert(0, '.')
 from pmd.whoscored_fixtures import _team_sim
 c = duckdb.connect('/home/mjzg4129/data/lecture/foot.duckdb', read_only=True)
-leg = c.sql("select match_id, competition, season, match_date, home_team, away_team from b_intermediate.int_match where data_convention='ancienne'").df()
+leg = c.sql("select ws_match_id as match_id, competition, season, match_date, home_team, away_team from b_intermediate.int_match where data_convention='ancienne'").df()
 out = []
 for (comp, season), g in leg.groupby(['competition', 'season']):
     f = f"data/fixtures/{ {'serie-a': 'serie'}.get(comp, comp) }_{season}.csv"

@@ -102,7 +102,7 @@ def motherduck(season):
         con = duckdb.connect(os.environ.get('FOOT_DB', os.path.expanduser('~/data/foot.duckdb')), read_only=True)
         ids = lambda sql: {int(r[0]) for r in con.execute(sql, [season]).fetchall()}
         return (ids('select distinct match_id from z_raw.whoscored_match where season = ?'),
-                ids('select distinct match_id from c_marts.fct_team_match where season = ?'), None)
+                ids('select distinct ws_match_id from c_marts.fct_team_match where season = ?'), None)
     except Exception as e:   # noqa: BLE001  (reported in the e-mail rather than crashing the check)
         return set(), set(), str(e)
 
