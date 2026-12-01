@@ -1,7 +1,7 @@
 """Pipeline de la nuit (cron 23h30) : sources -> dbt (incrémental + tests) -> contrôles -> sauvegarde -> copie de lecture.
 
     charger_sources ─┐
-                     ├─> dbt_build ─┬─> fraicheur        (non bloquante)
+    photos_fotmob ───┼─> dbt_build ─┬─> fraicheur        (non bloquante)
     maj_foot_db ─────┘              ├─> controle_matchs  (dim, lun, mar, mer, sam)
                                     └─> copie_lecture    (base de la page web en lecture seule)
     sauvegarde (export Parquet de toute la base, 7 dernières gardées ; même si le chargement échoue)
@@ -21,7 +21,11 @@ PIPELINE = Pipeline('nuit', description='sources, dbt, contrôles, sauvegarde et
     charger_sources(),
     Tache('maj_foot_db', 'git pull -q --ff-only && git log --oneline -1', dossier='~/data/foot_db', relances=2,
           description='modèles dbt à jour depuis GitHub'),
-    dbt_build(depend_de=['charger_sources', 'maj_foot_db']),
+    Tache('photos_fotmob', f'{PY} -u tools/check_fotmob_photos.py', dossier='~/data/foot_3d', depend_de=['charger_sources'],
+          bloquante=False, code_rien=3, delai_max=3600,
+          description='photo FotMob de chaque joueur : existe-t-elle ? (z_raw.fotmob_player_photo ; int_player prend sinon '
+                      'celle de Transfermarkt)'),
+    dbt_build(depend_de=['charger_sources', 'photos_fotmob', 'maj_foot_db']),
     Tache('fraicheur', f'{DBT} source freshness --profiles-dir .', dossier='~/data/foot_db', depend_de=['dbt_build'],
           bloquante=False, description='avertissement après 4 jours sans chargement, erreur après 15'),
     Tache('controle_matchs', f'{PY} tools/check_matches.py', dossier='~/data/foot_3d', depend_de=['dbt_build'],
