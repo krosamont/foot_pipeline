@@ -23,7 +23,7 @@ Everything that runs on the o2switch server (`~/data/foot_3d`), up to the DuckDB
 | Download and compute each match, 4 h after kick-off; the raw JSON (`raw/whoscored.json`, `raw/fotmob.json`) also written as flat CSV files (`raw/csv/`, `pmd/brut_csv.py`) | `tools/run_missing.py` (pipeline `pmd/`) | every 15 min |
 | 3D portrait of the match on data-workers.com | `tools/publish_web.py`, `fabric/`, `web/` | after each match |
 | Pipeline `journee` (see below): new matches into the raw data layer (schema `z_raw`), incremental dbt build, then the read-only copy, if anything was loaded | `orchestration/`, `tools/load_raw.py` | every 2 h, 9:45 to 21:45 |
-| Pipeline `nuit` (see below): sources, dbt build of [foot_db](https://github.com/krosamont/foot_db), freshness, match check, Parquet backup, read-only copy | `orchestration/`, `tools/load_raw.py`, `tools/check_matches.py` | 23:30 |
+| Pipeline `nuit` (see below): sources, FotMob photo check, dbt build of [foot_db](https://github.com/krosamont/foot_db), freshness, match check, Parquet backup, read-only copy | `orchestration/`, `tools/load_raw.py`, `tools/check_fotmob_photos.py`, `tools/check_matches.py` | 23:30 |
 | Check that every match of each past season is there (rules per competition) | `tools/check_fixtures.py` | by hand |
 | Old project seasons 2020-2021 to 2024-2025 (Parquet) -> `foot.duckdb`, tables `z_raw.whoscored_*_legacy` | `tools/load_legacy.py` | once (2026-10-27) |
 
