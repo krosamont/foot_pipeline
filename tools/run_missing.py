@@ -232,10 +232,14 @@ def main(argv=None):
 
     failed_path = os.path.join(MATCHES, 'failed.csv')
     not_played_path = os.path.join(MATCHES, 'not_played.csv')
-    skip = set(pd.read_csv(a.exclude_ids)['whoscored_match_id'].astype(int)) if a.exclude_ids and os.path.exists(a.exclude_ids) else set()
-    for listed in ('fotmob_only_matches.csv', 'excluded_matches.csv'):
-        if os.path.exists(os.path.join(ROOT, 'tools', listed)):
-            skip |= set(pd.read_csv(os.path.join(ROOT, 'tools', listed))['whoscored_match_id'].astype(int))
+
+    def skipped():
+        """Ids left out, read again before every match (a list changed during a long run counts at once)."""
+        ids = set(pd.read_csv(a.exclude_ids)['whoscored_match_id'].astype(int)) if a.exclude_ids and os.path.exists(a.exclude_ids) else set()
+        for listed in ('fotmob_only_matches.csv', 'excluded_matches.csv'):
+            if os.path.exists(os.path.join(ROOT, 'tools', listed)):
+                ids |= set(pd.read_csv(os.path.join(ROOT, 'tools', listed))['whoscored_match_id'].astype(int))
+        return ids
 
     def pending(attempted):
         """Matches still to fetch, newest season first; read again before every match, so that a match whose 4 hours
@@ -243,7 +247,7 @@ def main(argv=None):
         tries = failures(failed_path)
         never = set(failures(not_played_path))   # not played on the pitch: no events anywhere
         matches = todo(a.seasons, a.after_hours)
-        matches = matches[~matches['whoscored_match_id'].astype(int).isin(skip | attempted | never)]
+        matches = matches[~matches['whoscored_match_id'].astype(int).isin(skipped() | attempted | never)]
         return [m for _, m in matches.iterrows() if not done(out_dir(m)) and tries.get(int(m['whoscored_match_id']), 0) < a.max_tries]
 
     attempted = set()
