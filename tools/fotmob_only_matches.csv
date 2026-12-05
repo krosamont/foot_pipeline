@@ -24,3 +24,9 @@ whoscored_match_id,fotmob_match_id,competition,season,home,away,reason
 1651673,3919310,serie-a,2022-2023,Cremonese,Atalanta,"WhoScored matchCentreData null (checked 2026-11-09, from a server and a home address)"
 1651695,3919321,serie-a,2022-2023,Hellas Verona,Sassuolo,"WhoScored matchCentreData null (checked 2026-11-09, from a server and a home address)"
 1651772,3919419,serie-a,2022-2023,Atalanta,Spezia,"WhoScored matchCentreData null (checked 2026-11-09, from a server and a home address)"
+1726434,4180479,eredivisie,2022-2023,SC Heerenveen,Twente,Eredivisie ECL Playoff: WhoScored page without matchCentreData (checked 2026-12-05)
+1726048,4176845,eredivisie,2022-2023,FC Utrecht,Sparta Rotterdam,Eredivisie ECL Playoff: WhoScored page without matchCentreData (checked 2026-12-05)
+1726435,4180480,eredivisie,2022-2023,Twente,SC Heerenveen,Eredivisie ECL Playoff: WhoScored page without matchCentreData (checked 2026-12-05)
+1726049,4176846,eredivisie,2022-2023,Sparta Rotterdam,FC Utrecht,Eredivisie ECL Playoff: WhoScored page without matchCentreData (checked 2026-12-05)
+1727111,4180498,eredivisie,2022-2023,Sparta Rotterdam,Twente,Eredivisie ECL Playoff: WhoScored page without matchCentreData (checked 2026-12-05)
+1727112,4180499,eredivisie,2022-2023,Twente,Sparta Rotterdam,Eredivisie ECL Playoff: WhoScored page without matchCentreData (checked 2026-12-05)
