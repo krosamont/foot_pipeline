@@ -18,16 +18,29 @@ from .config import MatchConfig
 def _cached(cache_dir, name, fetch):
     """Raw download `name` from `cache_dir` when present, else fetch it (and save it there when a cache is set)."""
     path = os.path.join(cache_dir, name) if cache_dir else None
-    if path and os.path.exists(path):
+    if path and os.path.exists(path) and os.path.getsize(path):
         with open(path) as f:
             print(f"[cache] {name}")
             return json.load(f)
     value = fetch()
     if path and value is not None:
+        text = json.dumps(value)   # first: a value that is not JSON leaves no empty file behind
         os.makedirs(cache_dir, exist_ok=True)
         with open(path, 'w') as f:
-            json.dump(value, f)
+            f.write(text)
     return value
+
+
+class NotPlayed(Exception):
+    """FotMob says the match was not played on the pitch (awarded on paper, cancelled): WhoScored has no events."""
+
+
+def not_played(fotmob):
+    """FotMob's reason when the match was not played on the pitch, else None."""
+    status = ((fotmob or {}).get('header') or {}).get('status') or {}
+    if status.get('awarded') or status.get('cancelled'):
+        return (status.get('reason') or {}).get('long') or ('awarded' if status.get('awarded') else 'cancelled')
+    return None
 
 
 def run(cfg: MatchConfig):
@@ -41,6 +54,9 @@ def run(cfg: MatchConfig):
     pd.set_option('display.max_columns', None)
     os.makedirs(cfg.out_dir, exist_ok=True)
     fotmob = _cached(cfg.cache_dir, 'fotmob.json', lambda: fetch.fetch_fotmob(cfg.fotmob_match_id))
+    reason = not_played(fotmob)
+    if reason:
+        raise NotPlayed(f'not played on the pitch according to FotMob ({reason})')
     whoscored = _cached(cfg.cache_dir, 'whoscored.json', lambda: fetch.fetch_whoscored(cfg.whoscored_match_id, cfg.proxy))
     if not isinstance(whoscored, dict) or 'events' not in whoscored:
         raise RuntimeError('WhoScored match centre data could not be fetched (see the messages above)')

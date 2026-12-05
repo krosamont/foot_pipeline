@@ -2,7 +2,7 @@
 
 - FotMob matchDetails JSON (xG, xGOT, colours, line-ups, momentum, stadium...)
 - WhoScored matchCentreData (play-by-play events), with an anti-bot cascade:
-  curl_cffi (real Chrome TLS) -> Playwright (challenge-aware) -> soccerdata -> FBref.
+  curl_cffi (real Chrome TLS) -> Playwright (challenge-aware) when curl_cffi got no real page.
 """
 import asyncio
 import json
@@ -167,82 +167,29 @@ def parse_match_centre_data(html):
         return raw
 
 
-# ------------------------------------------------------------------------------
-# FALLBACK 3 — soccerdata WhoScored (needs a system Chrome + chromedriver)
-# ------------------------------------------------------------------------------
-def fetch_with_soccerdata(match_id, proxy=None, league="INT-World Cup", season="2026"):
-    import soccerdata as sd
-
-    ws = sd.WhoScored(leagues=league, seasons=season, proxy=proxy or None)
-    print("[soccerdata] Available competitions:")
-    print(ws.read_leagues())
-    events = ws.read_events(match_id=match_id)
-    print(f"[soccerdata] Success! {len(events)} events.")
-    return events
-
-
-# ------------------------------------------------------------------------------
-# FALLBACK 4 — FBref via soccerdata: API-friendly source, little anti-bot
-# (different data — aggregated stats rather than raw WhoScored events,
-#  but it is what gets through most reliably from a datacenter IP)
-# ------------------------------------------------------------------------------
-def fetch_with_fbref(proxy=None, league="INT-World Cup", season="2026"):
-    import soccerdata as sd
-
-    fbref = sd.FBref(leagues=league, seasons=season, proxy=proxy or None)
-    print("[fbref] Fetching schedule / stats…")
-    schedule = fbref.read_schedule()
-    print(f"[fbref] Success! {len(schedule)} matches in the schedule.")
-    return schedule
-
-
 # ==============================================================================
-# MAIN CASCADE — only tries the next method if the previous one fails
+# MAIN — Playwright only when curl_cffi got no real page
 # ==============================================================================
 def fetch_whoscored(match_id, proxy=None):
-    """WhoScored matchCentreData for `match_id`: curl_cffi -> Playwright -> soccerdata -> FBref."""
+    """WhoScored matchCentreData for `match_id`: curl_cffi, then Playwright only when curl_cffi got no real page.
+    A real page without matchCentreData (match not played, or not covered by WhoScored) is an error at once: another
+    way of loading the same page would not find more."""
     url = WHOSCORED_URL.format(match_id)
-    import nest_asyncio
-    nest_asyncio.apply()  # asyncio inside an already-running loop (Colab / Jupyter)
-    os.environ.setdefault("WEBDRIVER_CHROME_DRIVER", "/usr/bin/chromedriver")  # Chrome for soccerdata
-    # 1) curl_cffi
     try:
         html = fetch_with_curl_cffi(url, proxy)
-        data = parse_match_centre_data(html)
-        if data:
-            return data
     except Exception as e:
         print(f"[curl_cffi] Failed: {e}")
-
-    # 2) Playwright challenge-aware
-    try:
-        html = fetch_with_playwright(url, proxy)
-        data = parse_match_centre_data(html)
-        if data:
-            return data
-    except Exception as e:
-        print(f"[playwright] Failed: {e}")
-
-    # 3) soccerdata WhoScored
-    try:
-        return fetch_with_soccerdata(match_id, proxy)
-    except Exception as e:
-        print(f"[soccerdata] Failed: {e}")
-
-    # 4) FBref (fallback API-friendly)
-    try:
-        return fetch_with_fbref(proxy)
-    except Exception as e:
-        print(f"[fbref] Failed: {e}")
-
-    print(
-        "\nAll fallbacks failed.\n"
-        "Diagnosis: Colab's datacenter IP is most likely blocked by Incapsula.\n"
-        "Lasting fixes:\n"
-        "  • Run it LOCALLY (residential IP) — curl_cffi alone is often enough.\n"
-        "  • Pass a residential proxy (--proxy http://user:pass@host:port).\n"
-        "  • Stick to FBref/FotMob, which are far less aggressive anti-bot-wise."
-    )
-    return None
+        html = None
+    if html is None:
+        import nest_asyncio
+        nest_asyncio.apply()  # asyncio inside an already-running loop (Colab / Jupyter)
+        try:
+            html = fetch_with_playwright(url, proxy)
+        except Exception as e:
+            raise RuntimeError(f"WhoScored page not loaded (curl_cffi, then Playwright: {e})") from e
+    data = parse_match_centre_data(html)
+    if not data:
+        raise RuntimeError("WhoScored page without matchCentreData (match not played, or no events on WhoScored)")
+    return data
 
 

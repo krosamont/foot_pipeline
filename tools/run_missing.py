@@ -12,7 +12,8 @@ skip). After the run (and once an hour during a long one) the four Parquet files
 (tools/export_gcp.py --upload, --no-gcp). The check that every match played is everywhere (tools/check_matches.py, with
 an e-mail when one is missing) has its own cron job; --check runs it here too. Matches are taken newest season first, the list being read again before
 each match. A match already done is skipped, so the run can be stopped and started again. Between two
-matches the script waits a random 5-35 s. Failures are appended to data/matches/failed.csv.
+matches the script waits a random 5-35 s. Failures are appended to data/matches/failed.csv; matches FotMob gives as not
+played on the pitch (awarded on paper, cancelled) to data/matches/not_played.csv, and left out from then on.
 
     python tools/run_missing.py --link-lists ~/data/foot/whoscored/data/*_2025_2026.csv --season 2025/2026
     python tools/run_missing.py [--seasons 2025/2026 2026/2027] [--limit 1] [--dry-run]   (default: 2020/2021 to 2026/2027)
@@ -148,6 +149,17 @@ def failures(path):
     return pd.read_csv(path)['whoscored_match_id'].value_counts().to_dict()
 
 
+def note(path, m, e):
+    """One line about match `m` in failed.csv / not_played.csv (created with its header)."""
+    new = not os.path.exists(path)
+    with open(path, 'a', newline='') as f:
+        w = csv.writer(f)
+        if new:
+            w.writerow(['when', 'whoscored_match_id', 'fotmob_match_id', 'competition', 'season', 'home', 'away', 'error'])
+        w.writerow([datetime.now(timezone.utc).isoformat(timespec='seconds'), int(m['whoscored_match_id']),
+                    int(m['fotmob_match_id']), m['competition'], m['season'], m['home'], m['away'], str(e)[:300]])
+
+
 def out_dir(m):
     slug = m['competition_slug'] if isinstance(m.get('competition_slug'), str) and m['competition_slug'] in LEAGUES \
         else SLUG_OF.get(m['competition'], str(m['competition']).lower().replace(' ', '-'))
@@ -215,9 +227,10 @@ def main(argv=None):
         return 0
 
     from pmd.config import MatchConfig
-    from pmd.run import run
+    from pmd.run import NotPlayed, run
 
     failed_path = os.path.join(MATCHES, 'failed.csv')
+    not_played_path = os.path.join(MATCHES, 'not_played.csv')
     skip = set(pd.read_csv(a.exclude_ids)['whoscored_match_id'].astype(int)) if a.exclude_ids and os.path.exists(a.exclude_ids) else set()
     fotmob_only = os.path.join(ROOT, 'tools', 'fotmob_only_matches.csv')
     if os.path.exists(fotmob_only):
@@ -227,8 +240,9 @@ def main(argv=None):
         """Matches still to fetch, newest season first; read again before every match, so that a match whose 4 hours
         are up during a long run goes ahead of the backlog of older seasons."""
         tries = failures(failed_path)
+        never = set(failures(not_played_path))   # not played on the pitch: no events anywhere
         matches = todo(a.seasons, a.after_hours)
-        matches = matches[~matches['whoscored_match_id'].astype(int).isin(skip | attempted)]
+        matches = matches[~matches['whoscored_match_id'].astype(int).isin(skip | attempted | never)]
         return [m for _, m in matches.iterrows() if not done(out_dir(m)) and tries.get(int(m['whoscored_match_id']), 0) < a.max_tries]
 
     attempted = set()
@@ -238,17 +252,17 @@ def main(argv=None):
     if a.dry_run:
         return 0
     os.makedirs(MATCHES, exist_ok=True)
-    ok = ko = 0
+    ok = ko = off = 0
     synced, last_sync = 0, time.monotonic()
-    while left and not (a.limit and ok + ko >= a.limit):
-        if ok + ko:
+    while left and not (a.limit and ok + ko + off >= a.limit):
+        if ok + ko + off:
             wait = random.uniform(a.min_wait, a.max_wait)
             print(f'[wait] {wait:.1f} s', flush=True)
             time.sleep(wait)
         m = left[0]
         attempted.add(int(m['whoscored_match_id']))
         d = out_dir(m)
-        print(f"\n[{ok + ko + 1}, {len(left) - 1} after this one] {m['competition']} {m['season']} {m['home']} - {m['away']} "
+        print(f"\n[{ok + ko + off + 1}, {len(left) - 1} after this one] {m['competition']} {m['season']} {m['home']} - {m['away']} "
               f"(WhoScored {int(m['whoscored_match_id'])}, FotMob {int(m['fotmob_match_id'])})", flush=True)
         try:
             run(MatchConfig(str(int(m['fotmob_match_id'])), str(int(m['whoscored_match_id'])), d, os.path.join(d, 'raw'),
@@ -256,17 +270,15 @@ def main(argv=None):
             ok += 1
             if not a.no_publish:
                 publish(d)
+        except NotPlayed as e:
+            off += 1
+            print(f'[not played] {e}', flush=True)
+            note(not_played_path, m, e)
         except Exception as e:
             ko += 1
             print(f'[failed] {e}', flush=True)
             traceback.print_exc()
-            new = not os.path.exists(failed_path)
-            with open(failed_path, 'a', newline='') as f:
-                w = csv.writer(f)
-                if new:
-                    w.writerow(['when', 'whoscored_match_id', 'fotmob_match_id', 'competition', 'season', 'home', 'away', 'error'])
-                w.writerow([datetime.now(timezone.utc).isoformat(timespec='seconds'), int(m['whoscored_match_id']),
-                            int(m['fotmob_match_id']), m['competition'], m['season'], m['home'], m['away'], str(e)[:300]])
+            note(failed_path, m, e)
         if time.monotonic() - last_sync > 3600:   # long run: Google Cloud and the check once an hour
             if ok > synced and not a.no_gcp:
                 tool('export_gcp.py', '--upload'); synced = ok
@@ -279,7 +291,7 @@ def main(argv=None):
         tool('export_gcp.py', '--upload')
     if a.check:
         tool('check_matches.py')
-    print(f'\n[missing] done: {ok} written, {ko} failed (see {failed_path})')
+    print(f'\n[missing] done: {ok} written, {ko} failed (see {failed_path}), {off} not played (see {not_played_path})')
     return 0
 
 
