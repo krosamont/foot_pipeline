@@ -33,6 +33,7 @@ LEAGUES = {
     "jupiler-pro-league": (40, "Jupiler Pro League"),
     "liga-portugal": (61, "Liga Portugal"),
     "eredivisie": (57, "Eredivisie"),
+    "super-lig": (71, "Süper Lig"),
 }
 
 

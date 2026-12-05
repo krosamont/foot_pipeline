@@ -31,7 +31,7 @@ COMPETITIONS = {   # WhoScored slug -> name used in the FotMob calendar
     "spain-laliga": "LaLiga", "england-premier-league": "Premier League", "italy-serie-a": "Serie A",
     "germany-bundesliga": "Bundesliga", "france-ligue-1": "Ligue 1", "europe-champions-league": "Champions League",
     "belgium-jupiler-pro-league": "Jupiler Pro League", "portugal-liga-portugal": "Liga Portugal",
-    "netherlands-eredivisie": "Eredivisie",
+    "netherlands-eredivisie": "Eredivisie", "turkey-super-lig": "Süper Lig",
 }
 
 
