@@ -6,7 +6,8 @@ competition, match_id, link columns), linked to the FotMob calendar of the seaso
 
 Matches listed in data/fixtures/whoscored_in_old_parquet.csv (already in the old project) are left out (--exclude-ids),
 those of tools/fotmob_only_matches.csv (WhoScored has no events for them: loaded from FotMob alone) and those of
-tools/excluded_matches.csv (set aside: not league matches, e.g. play-offs; neither fetched nor loaded).
+tools/excluded_matches.csv (set aside: not league matches, e.g. play-offs; neither fetched nor loaded); and those of
+data/matches/claimed_elsewhere.csv, fetched by another machine (the Mac) whose results are copied here.
 Each match goes to data/matches/<competition>_<season>/<whoscored id>_<Home>_vs_<Away>/ (raw downloads in raw/), the
 dashboard is skipped, and the match is published on the website right away (tools/publish_web.py, --no-publish to
 skip). After the run (and once an hour during a long one) the four Parquet files go to Google Cloud
@@ -236,9 +237,10 @@ def main(argv=None):
     def skipped():
         """Ids left out, read again before every match (a list changed during a long run counts at once)."""
         ids = set(pd.read_csv(a.exclude_ids)['whoscored_match_id'].astype(int)) if a.exclude_ids and os.path.exists(a.exclude_ids) else set()
-        for listed in ('fotmob_only_matches.csv', 'excluded_matches.csv'):
-            if os.path.exists(os.path.join(ROOT, 'tools', listed)):
-                ids |= set(pd.read_csv(os.path.join(ROOT, 'tools', listed))['whoscored_match_id'].astype(int))
+        for listed in (os.path.join(ROOT, 'tools', 'fotmob_only_matches.csv'), os.path.join(ROOT, 'tools', 'excluded_matches.csv'),
+                       os.path.join(MATCHES, 'claimed_elsewhere.csv')):   # the last one: matches another machine is fetching
+            if os.path.exists(listed):
+                ids |= set(pd.read_csv(listed)['whoscored_match_id'].astype(int))
         return ids
 
     def pending(attempted):
