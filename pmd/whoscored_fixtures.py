@@ -30,6 +30,8 @@ SEASON = re.compile(r"^(.*?)-(\d{4})-(\d{4})-")
 COMPETITIONS = {   # WhoScored slug -> name used in the FotMob calendar
     "spain-laliga": "LaLiga", "england-premier-league": "Premier League", "italy-serie-a": "Serie A",
     "germany-bundesliga": "Bundesliga", "france-ligue-1": "Ligue 1", "europe-champions-league": "Champions League",
+    "belgium-jupiler-pro-league": "Jupiler Pro League", "portugal-liga-portugal": "Liga Portugal",
+    "netherlands-eredivisie": "Eredivisie", "turkey-super-lig": "Süper Lig",
 }
 
 
@@ -95,7 +97,7 @@ def parse(csv_path):
 
 # same club, different spelling between WhoScored and FotMob (applied after accents are removed, lower case)
 ALIASES = {'copenhagen': 'kobenhavn', 'munich': 'munchen', 'crvena zvezda': 'red star', 'bodoe': 'bodo',
-           'internazionale': 'inter', 'sporting cp': 'sporting', 'sporting lisbon': 'sporting', 'psv eindhoven': 'psv'}
+           'internazionale': 'inter', 'club brugge': 'brugge kv', 'sporting cp': 'sporting', 'sporting lisbon': 'sporting', 'psv eindhoven': 'psv'}
 
 
 def _norm(name):
@@ -218,7 +220,9 @@ def main(argv=None):
                     help='FotMob calendar from `python -m pmd.fixtures` (linked when the file exists)')
     ap.add_argument('--out', default=os.path.join('data', 'fixtures', 'whoscored_fixtures.csv'))
     a = ap.parse_args(argv)
-    df = pd.concat([parse(p) for p in a.csv]).drop_duplicates('whoscored_match_id').sort_values(['date', 'whoscored_match_id']).reset_index(drop=True)
+    # a match in several exports: keep a copy with its day (whatever the order of the file names)
+    df = (pd.concat([parse(p) for p in a.csv]).sort_values('date', key=lambda c: c.isna(), kind='stable')
+          .drop_duplicates('whoscored_match_id').sort_values(['date', 'whoscored_match_id']).reset_index(drop=True))
     fm = pd.read_csv(a.fotmob) if a.fotmob and os.path.exists(a.fotmob) else pd.DataFrame(columns=['league', 'season'])
     fm = complete_fotmob_calendar(df, fm, os.path.dirname(a.out) or '.')
     df = link_fotmob(df, fm)

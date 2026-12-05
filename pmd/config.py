@@ -13,6 +13,7 @@ except ImportError:
     pass
 
 FOTMOB_URL = "https://www.fotmob.com/api/data/matchDetails?matchId={}"
+FOTMOB_MATCH_PAGE = "https://www.fotmob.com/match/{}"   # same JSON in its __NEXT_DATA__ (used when the API refuses)
 WHOSCORED_URL = "https://www.whoscored.com/matches/{}/live/"
 # xT grid of the dashboard (McKay Johns), different from the export's AKapich grid (see export.py)
 XT_GRID_DASHBOARD_URL = "https://raw.githubusercontent.com/mckayjohns/youtube-videos/main/data/xT_Grid.csv"

@@ -11,12 +11,35 @@ import re
 
 import requests
 
-from .config import FOTMOB_URL, HEADERS, WHOSCORED_URL
+from .config import FOTMOB_MATCH_PAGE, FOTMOB_URL, HEADERS, WHOSCORED_URL
+
+
+# keys of the matchDetails API answer; the match web page holds the same ones (plus page-only keys, dropped)
+FOTMOB_MATCH_KEYS = ('general', 'header', 'nav', 'ongoing', 'hasPendingVAR', 'content', 'seo')
+
+
+def fotmob_page_props(url, params=None, timeout=30):
+    """The data a FotMob web page is built from (its __NEXT_DATA__ script: props.pageProps).
+
+    Since December 2026 FotMob's API answers 401 (`x-mas-rejected: missing`) without the signed `x-mas` header its
+    site computes in the browser; the web pages still embed the same JSON."""
+    r = requests.get(url, params=params, headers=HEADERS, timeout=timeout)
+    r.raise_for_status()
+    m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', r.text, re.S)
+    if not m:
+        raise ValueError(f"no __NEXT_DATA__ in {r.url}")
+    return json.loads(m.group(1))["props"]["pageProps"]
 
 
 def fetch_fotmob(match_id):
-    """FotMob matchDetails JSON for `match_id` (raises on HTTP errors)."""
-    response = requests.get(FOTMOB_URL.format(match_id), headers=HEADERS)
+    """FotMob matchDetails JSON for `match_id`: the API, else (401) the match web page (raises on HTTP errors)."""
+    response = requests.get(FOTMOB_URL.format(match_id), headers=HEADERS, timeout=30)
+    if response.status_code == 401:
+        props = fotmob_page_props(FOTMOB_MATCH_PAGE.format(match_id))
+        if str((props.get('general') or {}).get('matchId')) != str(match_id):
+            raise ValueError(f"FotMob page of match {match_id} holds match {(props.get('general') or {}).get('matchId')}")
+        print("Success! Data retrieved (web page).")
+        return {k: props[k] for k in FOTMOB_MATCH_KEYS if k in props}
     response.raise_for_status()
     print("Success! Data retrieved.")
     return response.json()
