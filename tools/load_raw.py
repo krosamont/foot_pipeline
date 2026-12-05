@@ -19,6 +19,7 @@ z_technique.pipeline_load: match id -> date of its CSV files, written in the sam
 loader's bookkeeping: which matches are new or changed; read by no model).
 A match WhoScored has no events for (matchCentreData null on its page), listed in tools/fotmob_only_matches.csv, is
 loaded from its raw/fotmob.json alone (foot_db: int_match data_convention 'fotmob', its FotMob shots as events).
+A match of tools/excluded_matches.csv (set aside: not a league match, e.g. play-offs) is not loaded.
 A new column in the files is added to its table (text). The matches are read 50 at a time (the server limits the
 number of open files) and each batch is one transaction: delete the rows of its matches in every match table, insert,
 record the load.
@@ -45,13 +46,18 @@ FIRST_SEASON = '2025-2026'   # before: the old project's seasons (tools/load_leg
 COMPETITION = {'serie': 'serie-a'}   # folder slug -> name used in the tables
 BATCH = 50
 FOTMOB_ONLY = os.path.join(ROOT, 'tools', 'fotmob_only_matches.csv')   # WhoScored id -> loaded from FotMob alone
+EXCLUDED = os.path.join(ROOT, 'tools', 'excluded_matches.csv')         # WhoScored id -> not loaded at all
+
+
+def listed_ids(path):
+    if not os.path.exists(path):
+        return set()
+    with open(path, newline='') as f:
+        return {int(r['whoscored_match_id']) for r in csv.DictReader(f)}
 
 
 def fotmob_only_ids():
-    if not os.path.exists(FOTMOB_ONLY):
-        return set()
-    with open(FOTMOB_ONLY, newline='') as f:
-        return {int(r['whoscored_match_id']) for r in csv.DictReader(f)}
+    return listed_ids(FOTMOB_ONLY)
 PREFIXES = ('whoscored_', 'fotmob_')   # the match tables (not the _legacy ones)
 
 
@@ -142,7 +148,9 @@ def main(argv=None):
     folders = sorted(d for d in glob.glob(os.path.join(MATCHES, '*_*-*', '*_*', ''))
                      if os.path.exists(os.path.join(d, 'raw', 'fotmob.json'))
                      and (os.path.exists(os.path.join(d, 'raw', 'whoscored.json')) or tag_of(d)[0] in fotmob_only))
-    folders = [d for d in folders if (season_of(d) in a.seasons if a.seasons else season_of(d) >= FIRST_SEASON)]
+    excluded = listed_ids(EXCLUDED)
+    folders = [d for d in folders if (season_of(d) in a.seasons if a.seasons else season_of(d) >= FIRST_SEASON)
+               and tag_of(d)[0] not in excluded]
     if a.legacy_fotmob:
         folders = sorted(d for d in glob.glob(os.path.join(ROOT, 'data', 'legacy_fotmob', '*_*-*', '*', ''))
                          if os.path.exists(os.path.join(d, 'fotmob.json')))
