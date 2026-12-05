@@ -14,14 +14,18 @@ skip). After the run (and once an hour during a long one) the four Parquet files
 (tools/export_gcp.py --upload, --no-gcp). The check that every match played is everywhere (tools/check_matches.py, with
 an e-mail when one is missing) has its own cron job; --check runs it here too. Matches are taken newest season first, the list being read again before
 each match. A match already done is skipped, so the run can be stopped and started again. Between two
-matches the script waits a random 5-35 s. Failures are appended to data/matches/failed.csv; matches FotMob gives as not
+matches the script waits a random 5-35 s. Each match is written under data/matches/.write.lock, which the loading
+(tools/load_raw.py, run under that lock) also takes: the loading never reads a half-written match and only waits for
+the match being written, not for the whole run (the cron's data/matches/.run.lock only keeps two runs apart). Failures are appended to data/matches/failed.csv; matches FotMob gives as not
 played on the pitch (awarded on paper, cancelled) to data/matches/not_played.csv, and left out from then on.
 
     python tools/run_missing.py --link-lists ~/data/foot/whoscored/data/*_2025_2026.csv --season 2025/2026
     python tools/run_missing.py [--seasons 2025/2026 2026/2027] [--limit 1] [--dry-run]   (default: 2020/2021 to 2026/2027)
 """
 import argparse
+import contextlib
 import csv
+import fcntl
 import glob
 import json
 import os
@@ -151,6 +155,18 @@ def failures(path):
     return pd.read_csv(path)['whoscored_match_id'].value_counts().to_dict()
 
 
+@contextlib.contextmanager
+def writing():
+    """data/matches/.write.lock for the time of one match (tools/load_raw.py waits for it, and holds it while loading)."""
+    os.makedirs(MATCHES, exist_ok=True)
+    with open(os.path.join(MATCHES, '.write.lock'), 'a') as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
 def note(path, m, e):
     """One line about match `m` in failed.csv / not_played.csv (created with its header)."""
     new = not os.path.exists(path)
@@ -272,8 +288,9 @@ def main(argv=None):
         print(f"\n[{ok + ko + off + 1}, {len(left) - 1} after this one] {m['competition']} {m['season']} {m['home']} - {m['away']} "
               f"(WhoScored {int(m['whoscored_match_id'])}, FotMob {int(m['fotmob_match_id'])})", flush=True)
         try:
-            run(MatchConfig(str(int(m['fotmob_match_id'])), str(int(m['whoscored_match_id'])), d, os.path.join(d, 'raw'),
-                            dashboard=False))
+            with writing():
+                run(MatchConfig(str(int(m['fotmob_match_id'])), str(int(m['whoscored_match_id'])), d, os.path.join(d, 'raw'),
+                                dashboard=False))
             ok += 1
             if not a.no_publish:
                 publish(d)

@@ -65,9 +65,9 @@ raw_key = lambda table: AssetKey(['z_raw', table])
 @multi_asset(specs=[AssetSpec(raw_key(t), group_name='z_raw') for t in MATCH_TABLES], name='load_matches',
              retry_policy=RetryPolicy(max_retries=2, delay=300),
              description='New matches (JSON of data/matches/ as CSV) -> the z_raw match tables, values unchanged '
-                         '(tools/load_raw.py), under the lock of tools/run_missing.py: no match read while written.')
+                         '(tools/load_raw.py), under data/matches/.write.lock, taken by tools/run_missing.py for each match: no match read while written.')
 def load_matches(context: AssetExecutionContext):
-    code = sh(context, f'flock -w 3600 data/matches/.run.lock {PY} -u tools/load_raw.py', FOOT_3D, ok=(0, NOTHING_NEW))
+    code = sh(context, f'flock -w 3600 data/matches/.write.lock {PY} -u tools/load_raw.py', FOOT_3D, ok=(0, NOTHING_NEW))
     for t in MATCH_TABLES:
         yield MaterializeResult(asset_key=raw_key(t), metadata={'new_data': code == 0})
 
